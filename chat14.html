@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>nexChat | Premium Messenger</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <style>
+        :root {
+            --bg: #0b0e14;
+            --surface: #1a1f26;
+            --accent: #6366f1;
+            --accent-glow: rgba(99, 102, 241, 0.3);
+            --text-primary: #ffffff;
+            --text-secondary: #94a3b8;
+            --sent-gradient: linear-gradient(135deg, #6366f1 0%, #4338ca 100%);
+            --received-bg: #262c36;
+            --danger: #ff4b4b;
+            --success: #10b981;
+            --glass: rgba(26, 31, 38, 0.85);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Poppins', sans-serif; -webkit-tap-highlight-color: transparent; }
+        
+        body { 
+            background: #000; 
+            height: 100vh; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            overflow: hidden; 
+            color: var(--text-primary);
+        }
+
+        .app-container { 
+            width: 100%; max-width: 450px; height: 100%; background: var(--bg); 
+            position: relative; overflow: hidden; display: flex; flex-direction: column;
+            box-shadow: 0 0 50px rgba(0,0,0,0.8);
+        }
+
+        .page { 
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; 
+            background: var(--bg); z-index: 10; display: none; flex-direction: column; 
+        }
+        .page.active { display: flex; animation: pageEnter 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+        @keyframes pageEnter { from { opacity: 0; transform: scale(1.02); } to { opacity: 1; transform: scale(1); } }
+
+        header { 
+            background: var(--glass); backdrop-filter: blur(15px); padding: 15px 20px;
+            display: flex; justify-content: space-between; align-items: center;
+            border-bottom: 1px solid rgba(255,255,255,0.05); z-index: 20; flex-shrink: 0;
+        }
+        header h1 { font-size: 1.3rem; font-weight: 600; background: linear-gradient(to right, #818cf8, #c084fc); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+
+        .content-scroll { flex: 1; overflow-y: auto; scrollbar-width: none; }
+        .content-scroll::-webkit-scrollbar { display: none; }
+
+        .icon { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+        
+        .auth-screen { padding: 40px 30px; display: flex; flex-direction: column; gap: 20px; justify-content: center; height: 100%; }
+        .auth-card { background: var(--surface); padding: 30px; border-radius: 28px; border: 1px solid rgba(255,255,255,0.05); }
+        
+        input { 
+            width: 100%; padding: 14px 18px; border: 1px solid rgba(255,255,255,0.1); border-radius: 16px; 
+            font-size: 1rem; outline: none; background: #11151b; color: white; transition: 0.3s;
+        }
+        input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-glow); }
+        
+        button { 
+            padding: 12px 18px; background: var(--sent-gradient); color: white; border: none; 
+            border-radius: 14px; font-weight: 600; cursor: pointer; transition: 0.3s;
+            display: flex; align-items: center; justify-content: center; gap: 8px;
+        }
+        button:hover { transform: translateY(-2px); }
+
+        .search-area { padding: 15px 20px; display: flex; gap: 10px; }
+        .chat-item { display: flex; align-items: center; padding: 14px 20px; margin: 4px 12px; border-radius: 20px; transition: 0.2s; cursor: pointer; }
+        .chat-item:hover { background: var(--surface); }
+        
+        .avatar { width: 52px; height: 52px; border-radius: 16px; background: var(--accent); color: white; display: flex; align-items: center; justify-content: center; font-weight: 600; flex-shrink: 0; font-size: 1.2rem; }
+        .chat-info { flex: 1; margin-left: 15px; overflow: hidden; }
+        .chat-info h4 { font-size: 1rem; margin-bottom: 2px; }
+        .chat-info p { font-size: 0.8rem; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+        .msg-container { 
+            flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 10px; 
+            background: var(--bg); background-image: radial-gradient(circle at 2px 2px, rgba(255,255,255,0.02) 1px, transparent 0); background-size: 30px 30px;
+        }
+        .bubble { max-width: 85%; padding: 10px 14px; border-radius: 18px; font-size: 0.92rem; position: relative; word-wrap: break-word; }
+        .bubble.sent { align-self: flex-end; background: var(--sent-gradient); color: white; border-bottom-right-radius: 4px; }
+        .bubble.received { align-self: flex-start; background: var(--received-bg); color: var(--text-primary); border-bottom-left-radius: 4px; border: 1px solid rgba(255,255,255,0.05); }
+        .msg-time { font-size: 0.65rem; margin-top: 5px; display: flex; align-items: center; justify-content: flex-end; gap: 4px; opacity: 0.7; }
+        .tick-seen { color: #38bdf8; }
+
+        .input-bar { padding: 15px 20px; background: var(--glass); backdrop-filter: blur(15px); display: flex; gap: 12px; align-items: center; border-top: 1px solid rgba(255,255,255,0.05); }
+        .send-btn { width: 45px; height: 45px; border-radius: 50%; padding: 0; flex-shrink: 0; }
+
+        .dropdown { position: absolute; top: 65px; right: 20px; background: var(--surface); border-radius: 18px; display: none; flex-direction: column; z-index: 100; min-width: 180px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.1); overflow: hidden; }
+        .dropdown.active { display: flex; }
+        .dropdown-item { padding: 12px 20px; cursor: pointer; font-size: 0.9rem; display: flex; align-items: center; gap: 10px; }
+        .dropdown-item:hover { background: rgba(255,255,255,0.05); }
+
+        .notif-card { background: var(--surface); margin: 12px; padding: 20px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.05); }
+        .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+        .online { background: var(--success); box-shadow: 0 0 10px var(--success); }
+        .offline { background: var(--text-secondary); }
+        
+        .badge { background: var(--danger); font-size: 0.7rem; padding: 2px 7px; border-radius: 10px; position: absolute; top: -5px; right: -5px; }
+        .edit-notice { background: var(--accent); color: white; padding: 5px; text-align: center; font-size: 0.75rem; display: none; }
+
+        /* Call System CSS */
+        .call-modal {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85); backdrop-filter: blur(10px);
+            z-index: 999; display: none; flex-direction: column; justify-content: center; align-items: center;
+        }
+        .call-avatar-large {
+            width: 120px; height: 120px; border-radius: 50%; background: var(--accent);
+            display: flex; align-items: center; justify-content: center; font-size: 3.5rem; font-weight: 600;
+            margin-bottom: 20px; animation: pulse 2s infinite; color: white;
+        }
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.5); }
+            70% { box-shadow: 0 0 0 40px rgba(99, 102, 241, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0); }
+        }
+        .call-btn {
+            width: 60px; height: 60px; border-radius: 50%; border: none;
+            background: rgba(255,255,255,0.1); color: white; display: flex; align-items: center; justify-content: center;
+            cursor: pointer; transition: 0.3s;
+        }
+        .call-btn.hangup { background: var(--danger); }
+        .call-btn:hover { transform: scale(1.05); }
+        .call-btn .icon { width: 28px; height: 28px; }
+        
+        .nav-tabs {
+            display: flex; justify-content: space-around; background: var(--surface); 
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+        }
+        .tab {
+            padding: 15px; width: 50%; text-align: center; font-weight: 500; cursor: pointer; 
+            color: var(--text-secondary); border-bottom: 2px solid transparent; transition: 0.2s;
+        }
+        .tab.active { color: var(--accent); border-bottom: 2px solid var(--accent); }
+    </style>
+</head>
+<body>
+
+<audio id="remote-audio" autoplay style="display:none"></audio>
+
+<div class="app-container">
+    
+    <svg style="display:none">
+        <symbol id="icon-send" viewBox="0 0 24 24"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></symbol>
+        <symbol id="icon-more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></symbol>
+        <symbol id="icon-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+        <symbol id="icon-bell" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0"/></symbol>
+        <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></symbol>
+        <symbol id="icon-user" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+        <symbol id="icon-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+        <symbol id="icon-edit" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></symbol>
+        <symbol id="icon-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+        <symbol id="icon-msg" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+        
+        <!-- New Calling Icons -->
+        <symbol id="icon-phone" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></symbol>
+        <symbol id="icon-phone-off" viewBox="0 0 24 24"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91M22 2L2 22"/></symbol>
+        <symbol id="icon-mic" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></symbol>
+        <symbol id="icon-mic-off" viewBox="0 0 24 24"><line x1="1" y1="1" x2="23" y2="23"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6"/><path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23M12 19v4M8 23h8"/></symbol>
+        <symbol id="icon-volume" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></symbol>
+        <symbol id="icon-volume-off" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></symbol>
+        <symbol id="icon-arrow-down-left" viewBox="0 0 24 24"><line x1="17" y1="7" x2="7" y2="17"></line><polyline points="17 17 7 17 7 7"></polyline></symbol>
+        <symbol id="icon-arrow-up-right" viewBox="0 0 24 24"><line x1="7" y1="17" x2="17" y2="7"></line><polyline points="7 7 17 7 17 17"></polyline></symbol>
+    </svg>
+
+    <!-- Incoming Call Modal -->
+    <div id="inc-call-modal" class="call-modal">
+        <div class="call-avatar-large" id="inc-av">?</div>
+        <h2 id="inc-caller" style="margin-bottom:10px">Caller Name</h2>
+        <p style="color:var(--text-secondary); margin-bottom:50px">Incoming Voice Call...</p>
+        
+        <div style="display:flex; gap:40px">
+            <button onclick="logic.rejectCall()" class="call-btn hangup"><svg class="icon"><use href="#icon-phone-off"/></svg></button>
+            <button onclick="logic.acceptCall()" class="call-btn" style="background:var(--success)"><svg class="icon"><use href="#icon-phone"/></svg></button>
+        </div>
+    </div>
+
+    <!-- Active Call Page -->
+    <div id="p-call" class="page">
+        <div style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center;">
+            <div class="call-avatar-large" id="call-av" style="animation:none; box-shadow: 0 0 40px rgba(99,102,241,0.3)">?</div>
+            <h2 id="call-name" style="margin-bottom:10px; font-weight:500;">User Name</h2>
+            <p id="call-status" style="color:var(--text-secondary);">Calling...</p>
+            
+            <div style="display:flex; gap:30px; margin-top:80px">
+                <button id="btn-mute" onclick="logic.toggleMute()" class="call-btn"><svg class="icon"><use id="icon-use-mute" href="#icon-mic"/></svg></button>
+                <button id="btn-speaker" onclick="logic.toggleSpeaker()" class="call-btn" style="background:var(--accent)"><svg class="icon"><use id="icon-use-speaker" href="#icon-volume"/></svg></button>
+                <button onclick="logic.endCall()" class="call-btn hangup"><svg class="icon"><use href="#icon-phone-off"/></svg></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Login -->
+    <div id="p-login" class="page active">
+        <div class="auth-screen">
+            <div class="auth-card">
+                <h2 style="text-align:center; margin-bottom:10px">nexChat</h2>
+                <input type="text" id="l-phone" placeholder="Phone Number" style="margin-bottom:15px">
+                <input type="password" id="l-pass" placeholder="Password" style="margin-bottom:25px">
+                <button onclick="logic.login()">Sign In</button>
+            </div>
+            <p onclick="ui.show('p-reg')" style="text-align:center; cursor:pointer">New member? <span style="color:var(--accent)">Register</span></p>
+        </div>
+    </div>
+
+    <!-- Register -->
+    <div id="p-reg" class="page">
+        <div class="auth-screen">
+            <div class="auth-card">
+                <h2>Register</h2>
+                <input type="text" id="r-name" placeholder="Full Name" style="margin-bottom:15px">
+                <input type="text" id="r-phone" placeholder="Phone Number" style="margin-bottom:15px">
+                <input type="password" id="r-pass" placeholder="Password" style="margin-bottom:25px">
+                <button onclick="logic.register()">Create Account</button>
+            </div>
+            <p onclick="ui.show('p-login')" style="text-align:center; cursor:pointer">Back to <span style="color:var(--accent)">Login</span></p>
+        </div>
+    </div>
+
+    <!-- Dash -->
+    <div id="p-dash" class="page">
+        <header>
+            <h1>nexChat</h1>
+            <div style="display:flex; align-items:center; gap:18px">
+                <div onclick="ui.show('p-notif')" style="cursor:pointer; position:relative">
+                    <svg class="icon"><use href="#icon-bell"/></svg>
+                    <span id="notif-badge" class="badge" style="display:none">0</span>
+                </div>
+                <div onclick="ui.toggleMenu('dash-menu')" style="cursor:pointer"><svg class="icon"><use href="#icon-more"/></svg></div>
+                <div id="dash-menu" class="dropdown">
+                    <div class="dropdown-item" onclick="ui.showSelfProfile()"><svg class="icon icon-sm"><use href="#icon-user"/></svg> Profile</div>
+                    <div class="dropdown-item" onclick="logic.logout()"><svg class="icon icon-sm"><use href="#icon-logout"/></svg> Sign Out</div>
+                </div>
+            </div>
+        </header>
+        
+        <div class="search-area">
+            <input type="text" id="s-input" placeholder="Search phone number...">
+            <button onclick="logic.searchUser()" style="width:auto; padding:0 15px"><svg class="icon icon-sm"><use href="#icon-search"/></svg></button>
+        </div>
+
+        <!-- Chat / Calls Tabs -->
+        <div class="nav-tabs">
+            <div id="tab-chats" class="tab active" onclick="ui.switchTab('chats')">Chats</div>
+            <div id="tab-calls" class="tab" onclick="ui.switchTab('calls')">Calls</div>
+        </div>
+
+        <div class="content-scroll" id="dash-list"></div>
+        <div class="content-scroll" id="calls-list" style="display:none"></div>
+    </div>
+
+    <!-- Chat -->
+    <div id="p-chat" class="page">
+        <header>
+            <div style="display:flex; align-items:center; gap:12px; cursor:pointer" onclick="logic.openPeerProfile()">
+                <span onclick="event.stopPropagation(); ui.show('p-dash')"><svg class="icon"><use href="#icon-back"/></svg></span>
+                <div>
+                    <div id="c-name" style="font-weight:600">User</div>
+                    <small id="c-status" style="font-size:0.7rem"></small>
+                </div>
+            </div>
+            
+            <div style="display:flex; align-items:center; gap:15px">
+                <div onclick="logic.startCall()" style="cursor:pointer"><svg class="icon"><use href="#icon-phone"/></svg></div>
+                <div onclick="ui.toggleMenu('chat-menu')" style="cursor:pointer"><svg class="icon"><use href="#icon-more"/></svg></div>
+            </div>
+            
+            <div id="chat-menu" class="dropdown">
+                <div class="dropdown-item" onclick="logic.toggleEditMode()"><svg class="icon icon-sm"><use href="#icon-edit"/></svg> Edit Message</div>
+                <div class="dropdown-item" onclick="logic.clearChat()"><svg class="icon icon-sm"><use href="#icon-trash"/></svg> Clear Chat</div>
+            </div>
+        </header>
+        <div id="edit-banner" class="edit-notice">Tap your message to edit</div>
+        <div class="msg-container" id="chat-box"></div>
+        <div id="chat-input-row" class="input-bar">
+            <input type="text" id="m-input" placeholder="Message...">
+            <button class="send-btn" onclick="logic.send()"><svg class="icon"><use href="#icon-send"/></svg></button>
+        </div>
+        <div id="block-bar" style="display:none; padding:15px; text-align:center; background:rgba(255,75,75,0.1); color:var(--danger); font-size:0.85rem"></div>
+    </div>
+
+    <!-- Notifications -->
+    <div id="p-notif" class="page">
+        <header><span onclick="ui.show('p-dash')" style="cursor:pointer"><svg class="icon"><use href="#icon-back"/></svg></span> <span>Requests</span></header>
+        <div class="content-scroll" id="notif-list"></div>
+    </div>
+
+    <!-- Profiles -->
+    <div id="p-peer" class="page">
+        <header><span onclick="ui.show('p-chat')" style="cursor:pointer"><svg class="icon"><use href="#icon-back"/></svg></span> <span>User Info</span></header>
+        <div class="content-scroll" style="text-align:center; padding:40px 20px">
+            <div class="avatar" id="peer-av" style="width:100px; height:100px; margin:0 auto 20px; font-size:3rem">?</div>
+            <div class="auth-card" style="text-align:left">
+                <label style="color:var(--text-secondary); font-size:0.7rem">NAME</label><p id="peer-name" style="margin-bottom:15px">-</p>
+                <label style="color:var(--text-secondary); font-size:0.7rem">PHONE</label><p id="peer-phone">-</p>
+            </div>
+            <button id="block-btn" onclick="logic.toggleBlock()" style="width:100%; margin-top:20px">Block User</button>
+            <button onclick="logic.removeUser()" style="width:100%; margin-top:10px; background:var(--danger)">Delete Contact</button>
+        </div>
+    </div>
+
+    <div id="p-self" class="page">
+        <header><span onclick="ui.show('p-dash')" style="cursor:pointer"><svg class="icon"><use href="#icon-back"/></svg></span> <span>Profile</span></header>
+        <div class="content-scroll" style="text-align:center; padding:40px 20px">
+            <div class="avatar" id="self-av" style="width:100px; height:100px; margin:0 auto 20px; font-size:3rem">U</div>
+            <div class="auth-card" style="text-align:left">
+                <label style="color:var(--text-secondary); font-size:0.7rem">NAME</label><input type="text" id="up-name" style="margin-bottom:15px">
+                <label style="color:var(--text-secondary); font-size:0.7rem">PHONE</label><p id="up-phone">000</p>
+                <label style="color:var(--text-secondary); font-size:0.7rem">NEW PASSWORD</label><input type="password" id="up-pass">
+            </div>
+            <button onclick="logic.updateSelf()" style="width:100%; margin-top:20px">Update Profile</button>
+        </div>
+    </div>
+
+</div>
+
+<script>
+// --- FIREBASE CONFIG ---
+const firebaseConfig = {
+    apiKey: "AIzaSyB5Ujjk97MtrejAqA8GmnQs__GA5Uli4RQ",
+    authDomain: "as-chat-dab1a.firebaseapp.com",
+    databaseURL: "https://as-chat-dab1a-default-rtdb.firebaseio.com",
+    projectId: "as-chat-dab1a",
+    storageBucket: "as-chat-dab1a.firebasestorage.app",
+    messagingSenderId: "625780041960",
+    appId: "1:625780041960:web:f4607ac293db81c8eb815d"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+let me = JSON.parse(localStorage.getItem('nexMe')) || null;
+let activeChatId = null;
+let activePeer = null;
+let editMode = false;
+
+// WebRTC Call Variables
+const pcConfig = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+let pc, localStream;
+let callTimer, callSeconds = 0;
+let activeCallPeer = null;
+let isMuted = false;
+let isSpeaker = true;
+
+const ui = {
+    show: (id) => {
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        document.querySelectorAll('.dropdown').forEach(d => d.classList.remove('active'));
+        if(id !== 'p-chat') { editMode = false; document.getElementById('edit-banner').style.display = 'none'; }
+    },
+    toggleMenu: (id) => document.getElementById(id).classList.toggle('active'),
+    showSelfProfile: () => {
+        ui.show('p-self');
+        document.getElementById('up-name').value = me.name;
+        document.getElementById('up-phone').innerText = me.phone;
+        document.getElementById('self-av').innerText = me.name[0];
+    },
+    switchTab: (tab) => {
+        document.getElementById('tab-chats').classList.toggle('active', tab === 'chats');
+        document.getElementById('tab-calls').classList.toggle('active', tab === 'calls');
+        document.getElementById('dash-list').style.display = tab === 'chats' ? 'block' : 'none';
+        document.getElementById('calls-list').style.display = tab === 'calls' ? 'block' : 'none';
+        if(tab === 'calls') logic.loadCallHistory();
+    }
+};
+
+const logic = {
+    setPresence: () => {
+        if (!me) return;
+        const userRef = db.ref('users/' + me.uid);
+        db.ref('.info/connected').on('value', snap => {
+            if (snap.val() === false) return;
+            userRef.onDisconnect().update({
+                status: 'offline',
+                last_changed: firebase.database.ServerValue.TIMESTAMP
+            }).then(() => {
+                userRef.update({
+                    status: 'online',
+                    last_changed: firebase.database.ServerValue.TIMESTAMP
+                });
+            });
+        });
+    },
+
+    register: async () => {
+        const n = document.getElementById('r-name').value, p = document.getElementById('r-phone').value, s = document.getElementById('r-pass').value;
+        if(!n || !p || !s) return alert("All fields required");
+        const snap = await db.ref('users').orderByChild('phone').equalTo(p).once('value');
+        if(snap.exists()) return alert("Number already registered");
+        const ref = db.ref('users').push();
+        const user = { uid: ref.key, name: n, phone: p, pass: s, status: 'online' };
+        await ref.set(user); alert("Registered! Login now."); ui.show('p-login');
+    },
+
+    login: async () => {
+        const p = document.getElementById('l-phone').value, s = document.getElementById('l-pass').value;
+        const snap = await db.ref('users').orderByChild('phone').equalTo(p).once('value');
+        if(snap.exists()){
+            const user = Object.values(snap.val())[0];
+            if(user.pass === s){
+                me = user; localStorage.setItem('nexMe', JSON.stringify(me));
+                logic.setPresence(); logic.initDash(); logic.listenForCalls(); ui.show('p-dash');
+            } else alert("Wrong password");
+        } else alert("User not found");
+    },
+
+    logout: () => {
+        if(me) {
+            db.ref('users/'+me.uid).update({
+                status: 'offline', 
+                last_changed: firebase.database.ServerValue.TIMESTAMP
+            });
+        }
+        localStorage.removeItem('nexMe'); location.reload();
+    },
+
+    searchUser: async () => {
+        const p = document.getElementById('s-input').value;
+        if(p === me.phone) return alert("You cannot search yourself");
+        const snap = await db.ref('users').orderByChild('phone').equalTo(p).once('value');
+        if(snap.exists()){
+            const target = Object.values(snap.val())[0];
+            if(confirm(`Send request to ${target.name}?`)){
+                db.ref(`requests/${target.uid}/${me.uid}`).set({fromName: me.name, fromPhone: me.phone, status: 'pending'});
+                alert("Request sent!");
+            }
+        } else alert("User not found");
+    },
+
+    initDash: () => {
+        db.ref(`requests/${me.uid}`).on('value', snap => {
+            const list = document.getElementById('notif-list'), badge = document.getElementById('notif-badge');
+            list.innerHTML = ""; let count = 0;
+            snap.forEach(child => {
+                const r = child.val();
+                if(r.status === 'pending'){
+                    count++;
+                    list.innerHTML += `<div class="notif-card">
+                        <h4 style="margin-bottom:10px">${r.fromName} wants to chat</h4>
+                        <div id="btn-container-${child.key}" style="display:flex; gap:10px">
+                            <button onclick="logic.accept('${child.key}', '${r.fromName}')">Accept</button>
+                        </div>
+                    </div>`;
+                } else if(r.status === 'accepted') {
+                    list.innerHTML += `<div class="notif-card">
+                        <h4 style="margin-bottom:10px">Connected with ${r.fromName}</h4>
+                        <button style="background:var(--success)" onclick="logic.openChatFromNotif('${child.key}', '${r.fromName}')">
+                            <svg class="icon icon-sm"><use href="#icon-msg"/></svg> Message
+                        </button>
+                    </div>`;
+                }
+            });
+            badge.innerText = count; badge.style.display = count > 0 ? 'block' : 'none';
+        });
+
+        db.ref(`user_chats/${me.uid}`).on('value', snap => {
+            const list = document.getElementById('dash-list'); list.innerHTML = "";
+            snap.forEach(child => {
+                const c = child.val();
+                const pid = child.key;
+                
+                const div = document.createElement('div');
+                div.className = 'chat-item';
+                div.onclick = () => logic.openChat(c.chatId, pid, c.name);
+                div.innerHTML = `<div class="avatar" id="av-${pid}">${c.name[0]}</div>
+                    <div class="chat-info"><h4 id="nm-${pid}">${c.name}</h4><p>Click to open chat</p></div>`;
+                list.appendChild(div);
+
+                db.ref(`users/${pid}`).on('value', uSnap => {
+                    if(uSnap.exists()) {
+                        const uInfo = uSnap.val();
+                        document.getElementById(`nm-${pid}`).innerText = uInfo.name;
+                        document.getElementById(`av-${pid}`).innerText = uInfo.name[0];
+                        div.onclick = () => logic.openChat(c.chatId, pid, uInfo.name);
+                    }
+                });
+            });
+        });
+    },
+
+    accept: async (id, name) => {
+        const cid = me.uid < id ? me.uid+"_"+id : id+"_"+me.uid;
+        await db.ref(`user_chats/${me.uid}/${id}`).set({chatId: cid, name: name});
+        await db.ref(`user_chats/${id}/${me.uid}`).set({chatId: cid, name: me.name});
+        await db.ref(`requests/${me.uid}/${id}`).update({status: 'accepted'});
+    },
+
+    openChatFromNotif: (id, name) => {
+        const cid = me.uid < id ? me.uid+"_"+id : id+"_"+me.uid;
+        logic.openChat(cid, id, name);
+    },
+
+    quickOpenChat: async (uid, name) => {
+        const snap = await db.ref(`user_chats/${me.uid}/${uid}`).once('value');
+        let cid = snap.exists() ? snap.val().chatId : (me.uid < uid ? me.uid+"_"+uid : uid+"_"+me.uid);
+        logic.openChat(cid, uid, name);
+    },
+
+    quickCall: (uid, name) => {
+        activePeer = { uid: uid, name: name };
+        logic.startCall();
+    },
+
+    openChat: (cid, pid, name) => {
+        if (activePeer && activePeer.uid) {
+            db.ref(`users/${activePeer.uid}`).off();
+            db.ref(`blocks/${me.uid}/${activePeer.uid}`).off();
+            db.ref(`blocks/${activePeer.uid}/${me.uid}`).off();
+        }
+        if (activeChatId) db.ref(`messages/${activeChatId}`).off();
+
+        activeChatId = cid; activePeer = { uid: pid, name: name };
+        ui.show('p-chat'); document.getElementById('c-name').innerText = name;
+        
+        db.ref(`users/${pid}`).on('value', s => {
+            if(!s.exists()) return;
+            const u = s.val();
+            
+            document.getElementById('c-name').innerText = u.name;
+            activePeer.name = u.name;
+
+            const st = u.status || 'offline';
+            let statusText = st;
+            if (st === 'offline' && u.last_changed) {
+                const date = new Date(u.last_changed);
+                const isToday = date.toDateString() === new Date().toDateString();
+                const timeStr = date.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+                statusText = isToday ? `last seen today at ${timeStr}` : `last seen ${date.toLocaleDateString()} at ${timeStr}`;
+            }
+
+            const dotClass = st === 'online' ? 'online' : 'offline';
+            document.getElementById('c-status').innerHTML = `<span class="status-dot ${dotClass}"></span> ${statusText}`;
+        });
+
+        let iBlocked = false, theyBlocked = false;
+        const updateBlockUI = () => {
+            const bar = document.getElementById('block-bar'), input = document.getElementById('chat-input-row');
+            if(iBlocked){
+                input.style.display = 'none'; bar.style.display = 'block';
+                bar.innerHTML = `You blocked this user. <span onclick="logic.unblock()" style="text-decoration:underline; cursor:pointer">Unblock</span>`;
+            } else if(theyBlocked){
+                input.style.display = 'none'; bar.style.display = 'block'; bar.innerHTML = `Messaging is disabled for this user.`;
+            } else {
+                input.style.display = 'flex'; bar.style.display = 'none';
+            }
+        };
+
+        db.ref(`blocks/${me.uid}/${pid}`).on('value', s => { iBlocked = s.exists(); updateBlockUI(); });
+        db.ref(`blocks/${pid}/${me.uid}`).on('value', s => { theyBlocked = s.exists(); updateBlockUI(); });
+
+        logic.loadMsgs();
+    },
+
+    toggleEditMode: () => {
+        editMode = !editMode; document.getElementById('edit-banner').style.display = editMode ? 'block' : 'none';
+        ui.toggleMenu('chat-menu');
+    },
+
+    loadMsgs: () => {
+        const box = document.getElementById('chat-box');
+        db.ref(`messages/${activeChatId}`).on('value', snap => {
+            box.innerHTML = "";
+            snap.forEach(child => {
+                const m = child.val(); const isMe = m.sender === me.uid;
+                if(!isMe && m.status < 3) db.ref(`messages/${activeChatId}/${child.key}`).update({status:3});
+                let ticks = m.status === 3 ? '<span class="tick-seen">✓✓</span>' : (m.status === 2 ? '✓✓' : '✓');
+                box.innerHTML += `<div class="bubble ${isMe ? 'sent' : 'received'}" onclick="logic.msgAction('${child.key}','${m.text}',${isMe})">
+                    ${m.edited ? '<small style="opacity:0.6; font-style:italic">edited </small>' : ''}${m.text}
+                    <div class="msg-time">${new Date(m.time).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})} ${isMe ? ticks : ''}</div>
+                </div>`;
+            });
+            box.scrollTop = box.scrollHeight;
+        });
+    },
+
+    send: () => {
+        const inp = document.getElementById('m-input');
+        if(!inp.value.trim()) return;
+        db.ref(`messages/${activeChatId}`).push({sender: me.uid, text: inp.value, time: Date.now(), status: 1});
+        inp.value = "";
+    },
+
+    msgAction: (mid, txt, isMe) => {
+        if(!isMe) return;
+        if(editMode){
+            const nt = prompt("Edit message:", txt);
+            if(nt && nt !== txt) db.ref(`messages/${activeChatId}/${mid}`).update({text: nt, edited: true});
+            editMode = false; document.getElementById('edit-banner').style.display = 'none';
+        } else {
+            if(confirm("Delete for both sides?")) db.ref(`messages/${activeChatId}/${mid}`).remove();
+        }
+    },
+
+    toggleBlock: async () => {
+        const ref = db.ref(`blocks/${me.uid}/${activePeer.uid}`);
+        const snap = await ref.once('value');
+        if(snap.exists()) { await ref.remove(); alert("Unblocked"); }
+        else { await ref.set(true); alert("Blocked"); }
+        logic.openPeerProfile();
+    },
+
+    unblock: () => db.ref(`blocks/${me.uid}/${activePeer.uid}`).remove(),
+    clearChat: () => { if(confirm("Clear conversation?")) db.ref(`messages/${activeChatId}`).remove(); },
+    removeUser: async () => { if(confirm("Remove this user?")){ await db.ref(`user_chats/${me.uid}/${activePeer.uid}`).remove(); ui.show('p-dash'); } },
+    
+    updateSelf: async () => {
+        const n = document.getElementById('up-name').value, p = document.getElementById('up-pass').value;
+        if (!n.trim()) return alert("Name cannot be empty");
+        
+        let up = { name: n }; 
+        if(p) { up.pass = p; me.pass = p; }
+        
+        await db.ref('users/'+me.uid).update(up);
+        me.name = n; 
+        localStorage.setItem('nexMe', JSON.stringify(me)); 
+
+        // Visual self-updates in the UI
+        document.getElementById('self-av').innerText = n[0];
+        document.getElementById('up-pass').value = '';
+
+        // Dynamically Update Chats & Call History for contacts
+        const snaps = await db.ref(`user_chats/${me.uid}`).once('value');
+        if(snaps.exists()){
+            snaps.forEach(child => {
+                const peerId = child.key;
+                
+                // Update your name in contact's chat list
+                db.ref(`user_chats/${peerId}/${me.uid}`).update({name: n});
+                
+                // Update your name in contact's call history
+                db.ref(`call_history/${peerId}`).orderByChild('peerId').equalTo(me.uid).once('value', hSnap => {
+                    if (hSnap.exists()) {
+                        hSnap.forEach(h => {
+                            db.ref(`call_history/${peerId}/${h.key}`).update({peerName: n});
+                        });
+                    }
+                });
+            });
+        }
+
+        // Update name in outgoing requests that are still pending
+        try {
+            db.ref('requests').once('value', reqSnap => {
+                if (reqSnap.exists()) {
+                    reqSnap.forEach(target => {
+                        if (target.hasChild(me.uid)) {
+                            db.ref(`requests/${target.key}/${me.uid}`).update({fromName: n});
+                        }
+                    });
+                }
+            });
+        } catch(e) { console.error("Error updating global requests", e); }
+
+        alert("Profile Updated!"); ui.show('p-dash');
+    },
+
+    openPeerProfile: async () => {
+        ui.show('p-peer'); const snap = await db.ref(`users/${activePeer.uid}`).once('value');
+        const u = snap.val(); document.getElementById('peer-name').innerText = u.name;
+        document.getElementById('peer-phone').innerText = u.phone;
+        document.getElementById('peer-av').innerText = u.name[0];
+        const b = await db.ref(`blocks/${me.uid}/${activePeer.uid}`).once('value');
+        document.getElementById('block-btn').innerText = b.exists() ? "Unblock User" : "Block User";
+    },
+
+    // --- WebRTC Call Logic ---
+
+    resetCallUI: () => {
+        isMuted = false;
+        isSpeaker = true;
+        document.getElementById('icon-use-mute').setAttribute('href', '#icon-mic');
+        document.getElementById('btn-mute').style.background = 'rgba(255,255,255,0.1)';
+        document.getElementById('icon-use-speaker').setAttribute('href', '#icon-volume');
+        document.getElementById('btn-speaker').style.background = 'var(--accent)';
+    },
+
+    listenForCalls: () => {
+        db.ref(`calls/${me.uid}`).on('value', s => {
+            const c = s.val();
+            if(c && c.status === 'ringing' && c.type === 'offer') {
+                document.getElementById('inc-caller').innerText = c.name;
+                document.getElementById('inc-av').innerText = c.name[0];
+                document.getElementById('inc-call-modal').style.display = 'flex';
+                activeCallPeer = {uid: c.from, name: c.name, isCaller: false};
+            } else if (c && c.status === 'ended' || c && c.status === 'rejected') {
+                document.getElementById('inc-call-modal').style.display = 'none';
+                if(activeCallPeer) logic.cleanupCall();
+            }
+        });
+    },
+
+    startCall: async () => {
+        if(!activePeer) return;
+        try {
+            localStream = await navigator.mediaDevices.getUserMedia({audio:true});
+        } catch(e) { return alert("Microphone access needed to make a call."); }
+        
+        logic.resetCallUI();
+        activeCallPeer = {uid: activePeer.uid, name: activePeer.name, isCaller: true};
+        ui.show('p-call');
+        document.getElementById('call-name').innerText = activePeer.name;
+        document.getElementById('call-av').innerText = activePeer.name[0];
+        document.getElementById('call-status').innerText = 'Ringing...';
+        
+        pc = new RTCPeerConnection(pcConfig);
+        localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+        
+        pc.onicecandidate = (e) => {
+            if(e.candidate) db.ref(`calls/${activePeer.uid}/candidates/caller`).push(e.candidate.toJSON());
+        };
+        pc.ontrack = (e) => {
+            const remoteAudio = document.getElementById('remote-audio');
+            remoteAudio.srcObject = e.streams[0];
+            remoteAudio.volume = 1.0; 
+        };
+        
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        
+        await db.ref(`calls/${activePeer.uid}`).set({
+            from: me.uid, name: me.name, sdp: offer.sdp, type: 'offer', status: 'ringing', time: Date.now()
+        });
+        
+        db.ref(`calls/${activePeer.uid}`).on('value', async s => {
+            const val = s.val();
+            if(!val) return;
+            if(val.status === 'connected' && val.sdp && pc.signalingState !== 'stable') {
+                await pc.setRemoteDescription(new RTCSessionDescription({type:'answer', sdp:val.sdp}));
+                logic.startCallTimer();
+            } else if(val.status === 'rejected') {
+                alert('Call Rejected');
+                await logic.logCallHistory(activePeer.uid, activePeer.name, 'Rejected', 'outgoing');
+                db.ref(`calls/${activePeer.uid}`).remove();
+                logic.cleanupCall();
+            } else if(val.status === 'ended') {
+                const dur = callSeconds > 0 ? document.getElementById('call-status').innerText : '00:00';
+                await logic.logCallHistory(activePeer.uid, activePeer.name, dur, 'outgoing');
+                db.ref(`calls/${activePeer.uid}`).remove();
+                logic.cleanupCall();
+            }
+        });
+        
+        db.ref(`calls/${activePeer.uid}/candidates/callee`).on('child_added', s => {
+            pc.addIceCandidate(new RTCIceCandidate(s.val()));
+        });
+    },
+
+    acceptCall: async () => {
+        document.getElementById('inc-call-modal').style.display = 'none';
+        logic.resetCallUI();
+        ui.show('p-call');
+        document.getElementById('call-name').innerText = activeCallPeer.name;
+        document.getElementById('call-av').innerText = activeCallPeer.name[0];
+        document.getElementById('call-status').innerText = 'Connecting...';
+        
+        try {
+            localStream = await navigator.mediaDevices.getUserMedia({audio:true});
+        } catch(e) { return alert("Microphone access denied."); }
+
+        pc = new RTCPeerConnection(pcConfig);
+        localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+        
+        pc.onicecandidate = (e) => {
+            if(e.candidate) db.ref(`calls/${me.uid}/candidates/callee`).push(e.candidate.toJSON());
+        };
+        pc.ontrack = (e) => {
+            const remoteAudio = document.getElementById('remote-audio');
+            remoteAudio.srcObject = e.streams[0];
+            remoteAudio.volume = 1.0;
+        };
+        
+        const callSnap = await db.ref(`calls/${me.uid}`).once('value');
+        const callData = callSnap.val();
+        await pc.setRemoteDescription(new RTCSessionDescription({type:'offer', sdp:callData.sdp}));
+        
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        
+        await db.ref(`calls/${me.uid}`).update({ sdp: answer.sdp, type: 'answer', status: 'connected' });
+        
+        db.ref(`calls/${me.uid}/candidates/caller`).on('child_added', s => {
+            pc.addIceCandidate(new RTCIceCandidate(s.val()));
+        });
+        
+        logic.startCallTimer();
+    },
+
+    rejectCall: async () => {
+        await db.ref(`calls/${me.uid}`).update({status: 'rejected'});
+        document.getElementById('inc-call-modal').style.display = 'none';
+        await logic.logCallHistory(activeCallPeer.uid, activeCallPeer.name, 'Rejected', 'incoming');
+        activeCallPeer = null;
+    },
+
+    endCall: async () => {
+        if(!activeCallPeer) return;
+        const path = activeCallPeer.isCaller ? `calls/${activeCallPeer.uid}` : `calls/${me.uid}`;
+        await db.ref(path).update({status: 'ended'});
+        
+        const dur = callSeconds > 0 ? document.getElementById('call-status').innerText : '00:00';
+        await logic.logCallHistory(activeCallPeer.uid, activeCallPeer.name, dur, activeCallPeer.isCaller ? 'outgoing' : 'incoming');
+        
+        if(!activeCallPeer.isCaller) db.ref(`calls/${me.uid}`).remove();
+        logic.cleanupCall();
+    },
+
+    cleanupCall: () => {
+        if(pc) { pc.close(); pc = null; }
+        if(localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+        clearInterval(callTimer);
+        
+        if (activeCallPeer) {
+            const peerPath = activeCallPeer.isCaller ? activeCallPeer.uid : me.uid;
+            db.ref(`calls/${peerPath}`).off();
+            db.ref(`calls/${peerPath}/candidates/caller`).off();
+            db.ref(`calls/${peerPath}/candidates/callee`).off();
+        }
+        
+        activeCallPeer = null;
+        document.getElementById('inc-call-modal').style.display = 'none';
+        ui.show('p-dash');
+    },
+
+    startCallTimer: () => {
+        callSeconds = 0;
+        document.getElementById('call-status').innerText = '00:00';
+        callTimer = setInterval(() => {
+            callSeconds++;
+            const m = String(Math.floor(callSeconds/60)).padStart(2,'0');
+            const s = String(callSeconds%60).padStart(2,'0');
+            document.getElementById('call-status').innerText = `${m}:${s}`;
+        }, 1000);
+    },
+
+    toggleMute: () => {
+        if(localStream) {
+            isMuted = !isMuted;
+            const audioTrack = localStream.getAudioTracks()[0];
+            audioTrack.enabled = !isMuted;
+            
+            document.getElementById('icon-use-mute').setAttribute('href', isMuted ? '#icon-mic-off' : '#icon-mic');
+            document.getElementById('btn-mute').style.background = isMuted ? 'var(--danger)' : 'rgba(255,255,255,0.1)';
+        }
+    },
+
+    toggleSpeaker: () => {
+        isSpeaker = !isSpeaker;
+        const remoteAudio = document.getElementById('remote-audio');
+        // Web APIs don't fully support toggling mobile earpiece natively without specific permissions,
+        // So we emulate earpiece by lowering volume and speakerphone by maxing it.
+        remoteAudio.volume = isSpeaker ? 1.0 : 0.1;
+        
+        document.getElementById('icon-use-speaker').setAttribute('href', isSpeaker ? '#icon-volume' : '#icon-volume-off');
+        document.getElementById('btn-speaker').style.background = isSpeaker ? 'var(--accent)' : 'rgba(255,255,255,0.1)';
+    },
+
+    logCallHistory: async (peerId, peerName, duration, type) => {
+        if (duration === '00:00') {
+            duration = type === 'incoming' ? 'Missed' : 'Unanswered';
+        }
+        await db.ref(`call_history/${me.uid}`).push({ peerId, peerName, duration, type, time: Date.now() });
+    },
+
+    loadCallHistory: () => {
+        db.ref(`call_history/${me.uid}`).on('value', snap => {
+            const list = document.getElementById('calls-list'); list.innerHTML = "";
+            const calls = [];
+            snap.forEach(child => calls.push(child.val()));
+            
+            if(calls.length === 0) {
+                list.innerHTML = `<p style="text-align:center; margin-top:30px; color:var(--text-secondary)">No recent calls</p>`;
+                return;
+            }
+            
+            calls.reverse().forEach(c => {
+                const isIncoming = c.type === 'incoming';
+                const isMissed = c.duration === 'Rejected' || c.duration === 'Missed' || c.duration === 'Unanswered';
+                
+                const iconId = isIncoming ? '#icon-arrow-down-left' : '#icon-arrow-up-right';
+                const color = isMissed ? 'var(--danger)' : (isIncoming ? '#3b82f6' : 'var(--success)');
+                
+                const dateObj = new Date(c.time);
+                const timeStr = dateObj.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+                const dateStr = dateObj.toLocaleDateString() === new Date().toLocaleDateString() ? 'Today' : dateObj.toLocaleDateString();
+                
+                const durDisplay = !isMissed ? `(${c.duration})` : '';
+
+                list.innerHTML += `<div class="chat-item" onclick="logic.quickOpenChat('${c.peerId}', '${c.peerName}')">
+                    <div class="avatar">${c.peerName[0]}</div>
+                    <div class="chat-info">
+                        <h4 style="color: ${isMissed ? 'var(--danger)' : 'var(--text-primary)'}">${c.peerName}</h4>
+                        <p style="display:flex; align-items:center; gap:6px; margin-top:2px;">
+                            <svg width="14" height="14" style="color:${color}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="${iconId}"/></svg>
+                            ${dateStr}, ${timeStr} ${durDisplay}
+                        </p>
+                    </div>
+                    <div onclick="event.stopPropagation(); logic.quickCall('${c.peerId}', '${c.peerName}')" style="width:42px; height:42px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,0.05); color:var(--accent); cursor:pointer; flex-shrink:0;">
+                        <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><use href="#icon-phone"/></svg>
+                    </div>
+                </div>`;
+            });
+        });
+    }
+};
+
+window.onload = () => { 
+    if(me) { 
+        logic.setPresence(); 
+        logic.initDash(); 
+        logic.listenForCalls();
+        ui.show('p-dash'); 
+    } 
+};
+
+// Safety unloader
+window.onbeforeunload = () => { 
+    if(me) {
+        db.ref('users/'+me.uid).update({
+            status:'offline', 
+            last_changed: firebase.database.ServerValue.TIMESTAMP
+        });
+    }
+};
+</script>
+</body>
+</html>
